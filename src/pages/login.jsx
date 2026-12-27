@@ -20,7 +20,7 @@ export function Login() {
       <Mark size={56} /><h1>الاحتياط الإلكتروني</h1><p>مدرسة زياد بن المهلب للتعليم الأساسي (5-8)</p></section>
     <form onSubmit={submit} noValidate>
       {notice.value && !err && <p class="alert info" role="status">{notice.value}</p>}
-      {!online.value && <p class="alert warn" role="status">أنت غير متصل بالإنترنت، والدخول يحتاج إلى اتصال.</p>}
+      {!online.value && !err && <p class="alert warn" role="status">أنت غير متصل بالإنترنت، والدخول يحتاج إلى اتصال.</p>}
       <Field label="الرقم الوظيفي"><input name="username" inputMode="numeric" autocomplete="username" dir="ltr" class="ltr" maxLength="14" value={emp} onInput={(e) => setEmp(e.currentTarget.value)} /></Field>
       <Field label="الرمز السري"><Password name="password" autocomplete="current-password" maxLength="128" value={pass} onInput={(e) => setPass(e.currentTarget.value)} /></Field>
       {err && <p class="alert" role="alert">{err}</p>}
