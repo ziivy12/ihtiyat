@@ -94,6 +94,18 @@ var OFFICIAL_BELL = {
   recess: { start: '10:20', end: '10:45' }
 };
 
+/** التوقيت الشتوي: اليوم كله متأخر عشر دقائق */
+var WINTER_BELL = {
+  assembly: { start: '07:20', end: '07:35' },
+  periods: [
+    { start: '07:35', end: '08:15' }, { start: '08:20', end: '09:00' },
+    { start: '09:05', end: '09:45' }, { start: '09:50', end: '10:30' },
+    { start: '10:55', end: '11:35' }, { start: '11:40', end: '12:20' },
+    { start: '12:25', end: '13:05' }, { start: '13:10', end: '13:50' }
+  ],
+  recess: { start: '10:30', end: '10:55' }
+};
+
 /**
  * التحقق من أوقات اليوم الدراسي: ثماني حصص، تصاعدية، بلا تداخل.
  * ترجع {errors:[], warnings:[]}
@@ -327,7 +339,7 @@ var api = {
   slotKey: slotKey, parseCell: parseCell, gradeName: gradeName, classLabel: classLabel,
   periodName: periodName, schoolDayIndex: schoolDayIndex, formatDateAr: formatDateAr,
   formatTimeAr: formatTimeAr, formatRangeAr: formatRangeAr, toMinutes: toMinutes,
-  OFFICIAL_BELL: OFFICIAL_BELL, validateBell: validateBell, withLabels: withLabels, todayMuscat: todayMuscat,
+  OFFICIAL_BELL: OFFICIAL_BELL, WINTER_BELL: WINTER_BELL, validateBell: validateBell, withLabels: withLabels, todayMuscat: todayMuscat,
   lessonStartMs: lessonStartMs, ackState: ackState, availability: availability,
   weeklyLoad: weeklyLoad, fairScore: fairScore, lessonsOnDay: lessonsOnDay, autoAssign: autoAssign, normalizeName: normalizeName, verifyTimetable: verifyTimetable,
   toWesternDigits: toWesternDigits

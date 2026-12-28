@@ -1038,13 +1038,12 @@ async function settings(main) {
     return v;
   };
   [...rows.flatMap((r) => [r.start, r.end]), asm.start, asm.end, rec.start, rec.end].forEach((i) => i.addEventListener('change', validate));
-  const official = h('button', { class: 'btn quiet sm', type: 'button' }, 'استعادة الجدول الزمني الرسمي 2026/2027');
-  official.addEventListener('click', () => {
-    const b = L.OFFICIAL_BELL;
+  const preset = (label, b) => h('button', { class: 'btn quiet sm', type: 'button', onclick: () => {
     rows.forEach((r, i) => { r.start.value = b.periods[i].start; r.end.value = b.periods[i].end; });
     asm.start.value = b.assembly.start; asm.end.value = b.assembly.end; rec.start.value = b.recess.start; rec.end.value = b.recess.end;
-    validate();
-  });
+    validate(); toast(`عُبّئت أوقات ${label}. اضغط «حفظ الإعدادات» لاعتمادها.`);
+  } }, label);
+  const official = h('div', { class: 'row', style: { gap: '4px' } }, preset('التوقيت الشتوي', L.WINTER_BELL), preset('التوقيت المعتاد', L.OFFICIAL_BELL));
 
   const fmt = s.cellFormat || 'section/grade';
   const sample = h('span', { class: 'num' });
@@ -1059,7 +1058,7 @@ async function settings(main) {
   saveBtn.addEventListener('click', () => busy(saveBtn, async () => {
     const v = validate();
     if (v.errors.length) return toast('صحّح أخطاء أوقات الحصص أولًا.', 'err');
-    const timesChanged = JSON.stringify(collect().periods) !== JSON.stringify((s.periods || []).map((p) => ({ start: p.start || null, end: p.end || null })));
+    const timesChanged = JSON.stringify(collect().periods) !== JSON.stringify((store.settings.periods || []).map((p) => ({ start: p.start || null, end: p.end || null })));
     if (timesChanged && !(await confirmBox('تعديل أوقات الحصص', 'ستُستخدم الأوقات الجديدة في التكليفات القادمة فقط، وتبقى أوقات التكليفات السابقة كما هي. يُسجَّل التعديل في سجل التدقيق.', 'حفظ'))) return;
     try {
       const res = await fb.call('adminSaveSchoolSettings', {

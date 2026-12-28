@@ -39,7 +39,7 @@ export function fakeTimetable() {
   return teachers;
 }
 
-export async function createDb({ migrations = ['0001_baseline.sql', '0002_hardening.sql', '0003_v2.sql'], seed = true, base = 'http://localhost/functions/v1', between } = {}) {
+export async function createDb({ migrations = ['0001_baseline.sql', '0002_hardening.sql', '0003_v2.sql', '0004_save_settings_fix.sql'], seed = true, base = 'http://localhost/functions/v1', between } = {}) {
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(fs.readFileSync(path.join(here, 'stubs.sql'), 'utf8'));
   await db.exec('create extension if not exists pgcrypto with schema extensions;');

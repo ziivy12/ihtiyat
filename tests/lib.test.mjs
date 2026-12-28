@@ -18,7 +18,7 @@ test('حالة التأكيد تتغير عند بداية الحصة', () => {
   assert.equal(L.ackState(a, at - 1000), 'pending'); assert.equal(L.ackState(a, at + 1000), 'overdue'); assert.equal(L.ackState({ ...a, ack: 'declined' }, at), 'declined'); assert.equal(L.ackState({ ...a, status: 'cancelled' }), 'cancelled');
 });
 test('أوقات الحصص: الرسمي سليم، والتداخل يُكتشف', () => {
-  assert.deepEqual(L.validateBell(L.OFFICIAL_BELL), { errors: [], warnings: [] });
+  assert.deepEqual(L.validateBell(L.OFFICIAL_BELL), { errors: [], warnings: [] }); assert.deepEqual(L.validateBell(L.WINTER_BELL), { errors: [], warnings: [] });
   const b = structuredClone(L.OFFICIAL_BELL); b.periods[1].start = '08:00'; assert.ok(L.validateBell(b).errors.length);
 });
 test('التوزيع التلقائي: لا تعارض ولا غائب، والأقل عبئًا أولًا', () => {
