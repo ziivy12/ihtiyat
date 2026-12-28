@@ -792,3 +792,4 @@ html.in #login0, html:not(.in) #boot0 { display: none; }
 }
 .table-wrap { position: relative; }
 @media (max-width: 340px) { .btn { white-space: normal; } table.t.bell td, table.t.bell th { padding-inline: 2px; } table.t.bell .input { padding-inline: 3px; font-size: .8rem; } }
+#requests, #my-requests { scroll-margin-top: 76px; }
