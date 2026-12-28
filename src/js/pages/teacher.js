@@ -207,7 +207,7 @@ export async function render(root, r, fbMod) {
             if (sub) return h('td', { class: `sub ${now ? 'now' : ''}`, ...live, title: `احتياط: ${sub.classLabel}` }, 'احتياط');
             return h('td', { class: `${raw ? 'on' : ''} ${now ? 'now' : ''}`, ...live, title: raw ? L.classLabel(L.parseCell(raw, store.settings.cellFormat)) : 'فراغ' }, raw || '');
           })))))),
-      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات البنفسجية حصص احتياط هذا الأسبوع${cur ? '، والذهبية هي الحصة الآن' : ''}.`));
+      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات الحمراء حصص احتياط هذا الأسبوع${cur ? '، والذهبية هي الحصة الآن' : ''}.`));
   }
 
   function openNotifications() {

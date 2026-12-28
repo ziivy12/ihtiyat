@@ -28,10 +28,10 @@
   --teal-50: #EEF6F4;
   --amber: #E3A33B;
   --gold: #FFD028;
-  --sub: #7C5CD6;
-  --sub-ink: #5B3DB0;
-  --sub-bg: #ECE6FB;
-  --sub-line: #CDBDF2;
+  --sub: #CF3B2E;
+  --sub-ink: #A82F24;
+  --sub-bg: #FBE3E0;
+  --sub-line: #EDB5AE;
   --amber-ink: #8A5A0B;
   --amber-bg: #FBF0DC;
   --green: #23845A;
@@ -441,7 +441,7 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 .t-hero .rail .slot { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); color: #DCEBE8; min-height: 64px; }
 .t-hero .rail .slot .p, .t-hero .rail .slot .t { color: #8FB3AD; }
 .t-hero .rail .slot.lesson { background: rgba(255, 255, 255, .16); }
-.t-hero .rail .slot.sub { background: var(--sub); border-color: #A48BEB; color: #fff; }
+.t-hero .rail .slot.sub { background: var(--sub); border-color: #EC7B6F; color: #fff; }
 .t-hero .rail .slot.sub .p, .t-hero .rail .slot.sub .t, .t-hero .rail .slot.sub .v { color: #fff; }
 /* خانة «الحصة الآن» */
 .now-box { margin-top: 16px; border-radius: var(--radius-m); padding: 12px 14px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #EAF3F1; }
@@ -461,7 +461,7 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 .t-hero .rail .slot.now::after { display: none; }
 .t-hero .rail .slot.now:is(.lesson, .sub), .tt td.now:is(.on, .sub) { background: linear-gradient(160deg, #FFE577, var(--gold)); border-color: #E0AC00; color: #2B1B00; font-weight: 700; animation: now-glow 2.4s ease-in-out infinite; }
 .t-hero .rail .slot.now:is(.lesson, .sub) :is(.p, .v, .t) { color: #2B1B00; }
-/* احتياط جارٍ الآن: ذهبي بإطار بنفسجي */
+/* احتياط جارٍ الآن: ذهبي بإطار أحمر */
 .t-hero .rail .slot.now.sub, .tt td.now.sub { border: 2.5px solid var(--sub); }
 @keyframes now-glow { 0%, 100% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 5px rgba(255, 208, 40, .45); } 50% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 14px rgba(255, 208, 40, .95); } }
 .t-hero .legend { display: flex; gap: 14px; margin-top: 12px; font-size: .78rem; color: #9FC1BB; }
@@ -702,9 +702,9 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
   --teal-500: #5DB3A8;
   --teal-100: #1D3A36;
   --teal-50: #162B28;
-  --sub-ink: #C3B0F7;
-  --sub-bg: #2A2145;
-  --sub-line: #5A478F;
+  --sub-ink: #FF9C90;
+  --sub-bg: #43191A;
+  --sub-line: #8A3A34;
   --amber-ink: #EBBE6E;
   --amber-bg: #33270F;
   --green: #4CBF88;
