@@ -63,6 +63,9 @@ body {
   min-height: 100dvh;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* بلا تكبير بالضغط مرتين، ومن الشاشة الرئيسية بلا تكبير بإصبعين أيضًا */
+* { touch-action: manipulation; }
+.installed, .installed * { touch-action: pan-x pan-y; }
 a { color: var(--teal-700); }
 h1, h2, h3, h4 { margin: 0; line-height: 1.35; font-weight: 700; font-family: var(--font-head); }
 .figure b, .t-summary b, .login-brand .school, .nav .brand b, .assign-card .cls, .mobile-top b, .t-top b, .lesson-row .lp b { font-family: var(--font-head); }

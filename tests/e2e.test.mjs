@@ -36,6 +36,24 @@ before(async () => {
 after(async () => { await b.close(); await s.close(); });
 
 let admin, sub;
+test('لا تكبير من الشاشة الرئيسية، والضغط السريع على الأزرار يُحسب', async () => {
+  for (const installed of [true, false]) {
+    const p = await open({ serviceWorkers: 'block' }); if (installed) await p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await login(p, '900100'); await p.getByRole('heading', { name: 'لوحة تحكم مسؤول الاحتياط' }).waitFor();
+    const cdp = await p.context().newCDPSession(p), scale = () => p.evaluate(() => visualViewport.scale);
+    for (let i = 0; i < 2; i++) await p.touchscreen.tap(195, 400);
+    await p.waitForTimeout(500); assert.equal(await scale(), 1, 'الضغط مرتين');
+    await p.evaluate(() => { const x = document.createElement('button'); x.id = 'tapme'; x.style.cssText = 'position:fixed;inset:100px 100px auto;height:60px;z-index:9999'; window.taps = 0; x.onclick = () => window.taps++; document.body.append(x); });
+    for (let i = 0; i < 4; i++) await p.touchscreen.tap(195, 130);
+    await p.waitForTimeout(400); assert.equal(await p.evaluate(() => window.taps), 4); await p.evaluate(() => document.getElementById('tapme').remove());
+    const touch = async (type, pts) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }); await p.waitForTimeout(16); };
+    const drag = async (at) => { await touch('touchStart', at(0)); for (let i = 1; i <= 15; i++) await touch('touchMove', at(i)); await touch('touchEnd', []); await p.waitForTimeout(500); };
+    await drag((i) => [[195, 600 - i * 20]]); assert.ok(await p.evaluate(() => scrollY) > 100, 'التمرير يعمل');
+    await drag((i) => [[195, 350 - i * 8], [195, 450 + i * 8]]);
+    if (installed) assert.equal(await scale(), 1, 'التكبير بإصبعين'); else assert.ok(await scale() > 1.2, 'المتصفح العادي يبقى فيه التكبير بإصبعين');
+    await p.context().close();
+  }
+});
 test('صفحة الدخول تظهر قبل أي كود، وما كُتب فيها يبقى، والضغط المبكر يُنفَّذ', async () => {
   const p = await open({ serviceWorkers: 'block' }); let release; const held = new Promise((f) => { release = f; });
   await p.route('**/*.js', async (r) => { await held; await r.continue(); });
