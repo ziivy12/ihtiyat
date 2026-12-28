@@ -103,7 +103,7 @@ export async function render(root, r, fbMod) {
       day >= 0 ? dayRail(slots, store.settings) : h('p', { style: { marginTop: '14px', color: '#B9D6D1' } }, 'اليوم عطلة نهاية الأسبوع.'),
       day >= 0 ? h('div', { class: 'legend' },
         h('span', null, h('i', { style: { background: 'rgba(255,255,255,.3)' } }), 'حصصي'),
-        h('span', null, h('i', { style: { background: 'var(--amber)' } }), 'احتياط'),
+        h('span', null, h('i', { style: { background: 'var(--sub)' } }), 'احتياط'),
         cur ? h('span', null, h('i', { style: { background: 'var(--gold)' } }), 'الحصة الآن') : null) : null);
   }
   function firstName(n) { return String(n || '').split(' ')[0] || ''; }
@@ -207,7 +207,7 @@ export async function render(root, r, fbMod) {
             if (sub) return h('td', { class: `sub ${now ? 'now' : ''}`, ...live, title: `احتياط: ${sub.classLabel}` }, 'احتياط');
             return h('td', { class: `${raw ? 'on' : ''} ${now ? 'now' : ''}`, ...live, title: raw ? L.classLabel(L.parseCell(raw, store.settings.cellFormat)) : 'فراغ' }, raw || '');
           })))))),
-      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات البرتقالية حصص احتياط هذا الأسبوع${cur ? '، والذهبية هي الحصة الآن' : ''}.`));
+      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات البنفسجية حصص احتياط هذا الأسبوع${cur ? '، والذهبية هي الحصة الآن' : ''}.`));
   }
 
   function openNotifications() {

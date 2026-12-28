@@ -28,6 +28,10 @@
   --teal-50: #EEF6F4;
   --amber: #E3A33B;
   --gold: #FFD028;
+  --sub: #7C5CD6;
+  --sub-ink: #5B3DB0;
+  --sub-bg: #ECE6FB;
+  --sub-line: #CDBDF2;
   --amber-ink: #8A5A0B;
   --amber-bg: #FBF0DC;
   --green: #23845A;
@@ -261,8 +265,8 @@ p { margin: 0; }
 .rail .slot .v { font-weight: 600; font-size: .95rem; }
 .rail .slot .t { font-size: .7rem; color: var(--muted); }
 .rail .slot.lesson { background: var(--teal-50); border-color: var(--teal-100); }
-.rail .slot.sub { background: var(--amber-bg); border-color: #EBC783; }
-.rail .slot.sub .v { color: var(--amber-ink); }
+.rail .slot.sub { background: var(--sub-bg); border-color: var(--sub-line); }
+.rail .slot.sub .v { color: var(--sub-ink); }
 .rail .slot.done { background: var(--green-bg); border-color: #B5DCC6; }
 .rail .slot.need { background: #fff; border: 2px dashed var(--amber); }
 .rail .slot.now::after {
@@ -311,7 +315,7 @@ table.t tr.click:hover td { background: var(--teal-50); }
 .tt th.day { text-align: right; padding-inline-end: 10px; color: var(--ink-2); white-space: nowrap; }
 .tt td { text-align: center; border-radius: 6px; height: 34px; min-width: 42px; background: var(--surface-2); border: 1px solid var(--line); }
 .tt td.on { background: var(--teal-50); border-color: var(--teal-100); font-weight: 500; }
-.tt td.sub { background: var(--amber-bg); border-color: #EBC783; color: var(--amber-ink); font-weight: 600; }
+.tt td.sub { background: var(--sub-bg); border-color: var(--sub-line); color: var(--sub-ink); font-weight: 600; }
 .tt td.bad { background: var(--red-bg); border-color: #E6B9B3; color: var(--red); font-weight: 600; }
 .tt td input { width: 100%; height: 30px; border: 0; background: transparent; text-align: center; direction: ltr; font: inherit; border-radius: 5px; }
 .tt td input:focus { background: #fff; outline: 2px solid var(--teal-500); }
@@ -437,8 +441,8 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 .t-hero .rail .slot { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); color: #DCEBE8; min-height: 64px; }
 .t-hero .rail .slot .p, .t-hero .rail .slot .t { color: #8FB3AD; }
 .t-hero .rail .slot.lesson { background: rgba(255, 255, 255, .16); }
-.t-hero .rail .slot.sub { background: var(--amber); border-color: var(--amber); color: #2B1B00; }
-.t-hero .rail .slot.sub .p, .t-hero .rail .slot.sub .t, .t-hero .rail .slot.sub .v { color: #2B1B00; }
+.t-hero .rail .slot.sub { background: var(--sub); border-color: #A48BEB; color: #fff; }
+.t-hero .rail .slot.sub .p, .t-hero .rail .slot.sub .t, .t-hero .rail .slot.sub .v { color: #fff; }
 /* خانة «الحصة الآن» */
 .now-box { margin-top: 16px; border-radius: var(--radius-m); padding: 12px 14px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #EAF3F1; }
 .now-box .now-main { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -457,6 +461,8 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 .t-hero .rail .slot.now::after { display: none; }
 .t-hero .rail .slot.now:is(.lesson, .sub), .tt td.now:is(.on, .sub) { background: linear-gradient(160deg, #FFE577, var(--gold)); border-color: #E0AC00; color: #2B1B00; font-weight: 700; animation: now-glow 2.4s ease-in-out infinite; }
 .t-hero .rail .slot.now:is(.lesson, .sub) :is(.p, .v, .t) { color: #2B1B00; }
+/* احتياط جارٍ الآن: ذهبي بإطار بنفسجي */
+.t-hero .rail .slot.now.sub, .tt td.now.sub { border: 2.5px solid var(--sub); }
 @keyframes now-glow { 0%, 100% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 5px rgba(255, 208, 40, .45); } 50% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 14px rgba(255, 208, 40, .95); } }
 .t-hero .legend { display: flex; gap: 14px; margin-top: 12px; font-size: .78rem; color: #9FC1BB; }
 .t-hero .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; }
@@ -696,6 +702,9 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
   --teal-500: #5DB3A8;
   --teal-100: #1D3A36;
   --teal-50: #162B28;
+  --sub-ink: #C3B0F7;
+  --sub-bg: #2A2145;
+  --sub-line: #5A478F;
   --amber-ink: #EBBE6E;
   --amber-bg: #33270F;
   --green: #4CBF88;
@@ -724,10 +733,7 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 :root[data-theme="dark"] .status.cancelled { background: #22302D; }
 :root[data-theme="dark"] .rail .slot.need,
 :root[data-theme="dark"] .tt td input:focus { background: var(--surface); }
-:root[data-theme="dark"] .rail .slot.sub,
-:root[data-theme="dark"] .tt td.sub,
 :root[data-theme="dark"] .note.warn { border-color: #6B5320; }
-:root[data-theme="dark"] .tt td.now { border-color: var(--gold); }
 :root[data-theme="dark"] .rail .slot.done { border-color: #2C5E46; }
 :root[data-theme="dark"] .btn.danger,
 :root[data-theme="dark"] .btn.decline,
