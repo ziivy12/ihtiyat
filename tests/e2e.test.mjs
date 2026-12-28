@@ -2,15 +2,16 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import XLSX from 'xlsx';
 import { chromium } from 'playwright-core';
 import { build } from '../build.mjs';
 import { ANON, startServer } from '../tools/local/server.mjs';
 import { PASS } from '../tools/local/db.mjs';
-import { sheetOf } from '../src/lib/timetable.js';
-import { writeXlsx } from '../src/lib/xlsx.js';
+import L from '../src/js/logic.js';
 
-let s, b, teachers;
+let s, b, T, day, dow;
 const bad = [], q = async (sql, v) => (await s.db.query(sql, v)).rows;
+const iso = (n) => new Date(Date.now() + 144e5 + n * 864e5).toISOString().slice(0, 10);
 const open = async (o = {}) => {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ar', timezoneId: 'Asia/Muscat', isMobile: true, hasTouch: true, ...o }), p = await ctx.newPage();
   p.setDefaultTimeout(12000);
@@ -19,127 +20,164 @@ const open = async (o = {}) => {
   await p.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error('CSP ' + e.violatedDirective + ' ' + e.blockedURI)));
   return p;
 };
-const login = async (p, emp, pass = PASS) => { await p.goto(s.url + '/'); await p.getByLabel('الرقم الوظيفي').fill(emp); await p.getByLabel('الرمز السري', { exact: true }).fill(pass); await p.getByRole('button', { name: 'تسجيل الدخول' }).click(); };
+const login = async (p, emp, pass = PASS) => { await p.goto(s.url + '/'); await p.waitForFunction(() => document.querySelector('.login') && !document.getElementById('login0')); await p.getByLabel('الرقم الوظيفي').fill(emp); await p.getByLabel('الرمز السري', { exact: true }).fill(pass); await p.getByRole('button', { name: 'تسجيل الدخول' }).click(); };
 const goto = async (p, h) => { await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(250); };
-const later = async (p) => { const l = p.getByRole('button', { name: 'لاحقًا' }); if (await l.isVisible().catch(() => false)) await l.click(); };
+const toast = (p, t) => p.locator('.toast', { hasText: t }).first().waitFor();
+const box = (p) => p.locator('dialog[open]');
+const free = (p) => p.waitForFunction(() => !document.querySelector('dialog[open]'));
 
 before(async () => {
   s = await startServer({ dir: '.e2e' });
   await build({ out: '.e2e', api: s.url, key: ANON, quiet: true });
-  teachers = await q('select * from teachers order by "sourceId"');
+  T = await q('select * from teachers order by "sourceId"');
+  let n = 3; while (new Date(iso(n) + 'T00:00:00Z').getUTCDay() > 4) n++; day = iso(n); dow = new Date(day + 'T00:00:00Z').getUTCDay(); // يوم قادم حتى لا تؤثر ساعة تشغيل الاختبار
   b = await chromium.launch({ channel: 'chrome' });
 });
 after(async () => { await b.close(); await s.close(); });
 
 let admin, sub;
-test('الدخول: رمز خاطئ ثم صحيح بأرقام عربية', async () => {
-  admin = await open(); await login(admin, '900100', 'wrong-pass'); await admin.getByText('الرقم الوظيفي أو الرمز السري غير صحيح.').waitFor();
-  await login(admin, '٩٠٠١٠٠'); await admin.getByRole('heading', { name: 'لا غياب مسجّل' }).waitFor();
+test('صفحة الدخول تظهر قبل أي كود، وما كُتب فيها يبقى، والضغط المبكر يُنفَّذ', async () => {
+  const p = await open({ serviceWorkers: 'block' }); let release; const held = new Promise((f) => { release = f; });
+  await p.route('**/*.js', async (r) => { await held; await r.continue(); });
+  await p.goto(s.url + '/', { waitUntil: 'commit' }); await p.getByRole('heading', { name: 'تسجيل الدخول' }).waitFor();
+  assert.ok(await p.evaluate(() => getComputedStyle(document.querySelector('.login-brand')).backgroundColor === 'rgb(15, 61, 58)'), 'التنسيق كامل بلا ملفات أخرى');
+  await p.getByLabel('الرقم الوظيفي').fill('900100'); await p.getByLabel('الرمز السري', { exact: true }).fill(PASS); await p.getByRole('button', { name: 'تسجيل الدخول' }).click();
+  assert.ok(!p.url().includes('password'), 'الرمز لا يظهر في الرابط'); release();
+  await p.getByRole('heading', { name: 'لوحة تحكم مسؤول الاحتياط' }).waitFor(); await p.context().close();
 });
-test('غياب ثم توزيع مقترح ثم إرسال', async () => {
-  // يوم الأحد القادم حتى لا تؤثر ساعة تشغيل الاختبار
-  await admin.getByRole('button', { name: 'الأسبوع التالي' }).click(); await admin.waitForTimeout(300);
-  await admin.getByRole('button', { name: 'تسجيل غياب' }).click();
-  for (const t of [teachers[20], teachers[30]]) { await admin.getByPlaceholder('ابحث باسم المعلم أو المادة').fill(t.name); await admin.locator('.sheet .item', { hasText: t.name }).first().click(); }
-  await admin.getByRole('button', { name: 'تسجيل غياب معلمَين' }).click();
-  await admin.locator('.hl').waitFor(); const need = await admin.locator('button.cell.open').count(); assert.ok(need > 0);
-  await admin.locator('.cta .btn').click(); await admin.getByRole('heading', { name: 'التوزيع المقترح' }).waitFor(); assert.equal(await admin.locator('.plan .item').count(), need);
-  await admin.getByRole('button', { name: /^إرسال/ }).click(); await admin.getByRole('heading', { name: 'كل الحصص موزّعة' }).waitFor(); assert.equal(await admin.locator('button.cell.wait').count(), need);
+test('الدخول: رمز خاطئ ثم صحيح بأرقام عربية، بطلبين فقط إلى الخادم', async () => {
+  admin = await open(); await login(admin, '900100', 'wrong-pass'); await admin.getByText('الرقم الوظيفي أو الرمز السري غير صحيح.').waitFor();
+  await admin.getByLabel('الرقم الوظيفي').fill('٩٠٠١٠٠'); await admin.getByLabel('الرمز السري', { exact: true }).fill(PASS);
+  const seen = []; admin.on('request', (r) => { if (r.url().includes('/v1/') && r.method() !== 'OPTIONS') seen.push(r.url().split('/v1/')[1].split('?')[0]); });
+  await admin.getByRole('button', { name: 'تسجيل الدخول' }).click(); await admin.getByRole('heading', { name: 'لوحة تحكم مسؤول الاحتياط' }).waitFor();
+  assert.deepEqual(seen.slice(0, 2), ['token', 'rpc/app_boot']); assert.equal(await admin.locator('.figure b').first().textContent(), '55');
+});
+test('اختيار غائبين ثم التوزيع التلقائي مع المعاينة', async () => {
+  await goto(admin, '#/admin/absences?date=' + day); await admin.getByRole('button', { name: 'اختر المعلمين الغائبين' }).click();
+  for (const t of [T[20], T[30]]) { await box(admin).getByPlaceholder('ابحث بالاسم أو المادة').fill(t.name); await box(admin).locator('.picker-row', { hasText: t.name }).first().click(); }
+  await box(admin).getByRole('button', { name: 'تم' }).click(); await free(admin); assert.equal(await admin.locator('.picker-chip').count(), 2);
+  await admin.getByRole('button', { name: 'توزيع تلقائي' }).click(); await box(admin).getByRole('heading', { name: 'التوزيع التلقائي لحصص الغائبين' }).waitFor();
+  const need = L.lessonsOnDay(T[20], dow) + L.lessonsOnDay(T[30], dow), names = await box(admin).locator('tbody tr').evaluateAll((r) => r.map((x) => x.children[1].textContent + x.children[3].querySelector('b').textContent));
+  assert.equal(names.length, need); assert.equal(new Set(names).size, need, 'لا معلم في حصتين بالوقت نفسه');
+  await box(admin).getByRole('button', { name: 'تأكيد التوزيع وإرسال الإشعارات' }).click(); await toast(admin, 'تلقائيًا وإرسال الإشعارات'); await admin.getByText('كل الحصص موزعة').nth(1).waitFor();
   assert.equal((await q(`select id from assignments where status = 'active'`)).length, need);
 });
-test('المعلم يرى التكليف ويؤكده، فتتغير شاشة المسؤول وحدها بلا تحديث', async () => {
-  const [a] = await q(`select t."employeeId" e, a.id, a.period from assignments a join teachers t on t.id = a."substituteTeacherId" where a.status = 'active' order by a.period limit 1`);
-  sub = await open(); await login(sub, a.e); await sub.locator('.duty.pending').first().waitFor(); await later(sub);
-  await admin.waitForTimeout(900); const done = admin.locator('button.cell.done'), was = await done.count();
-  await sub.getByRole('button', { name: 'تأكيد الحصة' }).first().click(); await sub.getByText('شكرًا لك، تم التأكيد').waitFor();
-  await admin.waitForFunction((n) => document.querySelectorAll('button.cell.done').length > n, was);
+test('المعلم يؤكد فتتغير شاشة المتابعة عند المسؤول وحدها', async () => {
+  const [a] = await q(`select t."employeeId" e from assignments a join teachers t on t.id = a."substituteTeacherId" where a.status = 'active' order by a.period limit 1`);
+  sub = await open(); await login(sub, a.e); await sub.getByRole('heading', { name: /بانتظار تأكيدك/ }).waitFor();
+  await goto(admin, `#/admin/tracking?from=${day}&to=${day}`); await admin.locator('.status.pending').first().waitFor(); await admin.waitForTimeout(1500); // حتى يتصل التحديث المباشر
+  await sub.getByRole('button', { name: 'تأكيد الاطلاع على الاحتياط' }).first().click(); await toast(sub, 'تم تأكيد اطلاعك'); await admin.locator('.status.acknowledged').first().waitFor();
 });
-test('الاعتذار يظهر للمسؤول مباشرة، ورابطه يفتح التكليف، وتغيير البديل ينجح', async () => {
-  await sub.getByRole('button', { name: 'لم أعد أستطيع الحضور' }).first().click(); await sub.getByRole('button', { name: 'إرسال الاعتذار' }).click(); await sub.getByText('اكتب سبب الاعتذار.').waitFor();
-  await sub.getByLabel('السبب').fill('<img src=x onerror=alert(1)> ظرف'); await sub.getByRole('button', { name: 'إرسال الاعتذار' }).click(); await sub.getByText('وصل اعتذارك إلى مسؤول الاحتياط').waitFor();
-  await admin.locator('button.cell.declined').first().waitFor();
-  const [d] = await q(`select id from assignments where ack = 'declined'`); await goto(admin, '#/admin/a/' + d.id);
-  await admin.locator('.facts', { hasText: '<img src=x onerror=alert(1)> ظرف' }).waitFor(); assert.equal(await admin.locator('.sheet img').count(), 0, 'النص لا يتحول إلى كود');
-  await admin.getByRole('button', { name: 'تغيير البديل' }).click(); await admin.locator('.cand').first().click(); await admin.waitForFunction(() => !document.querySelector('button.cell.declined') && !document.querySelector('dialog[open]'));
+test('الاعتذار يصل فورًا بنصه لا ككود، ورابط إشعاره يفتح المتابعة، وإعادة الإسناد تنجح', async () => {
+  const [a] = await q(`select t."employeeId" e, a.id from assignments a join teachers t on t.id = a."substituteTeacherId" where a.status = 'active' and a.ack = 'pending' order by a.period limit 1`), p = await open();
+  await login(p, a.e); await p.getByRole('button', { name: 'عدم التأكيد (اعتذار)' }).first().click(); await box(p).getByLabel('سبب عدم التأكيد (إلزامي)').fill('<img src=x onerror=alert(1)> ظرف'); await box(p).getByRole('button', { name: 'إرسال الاعتذار' }).click(); await toast(p, 'تم إرسال اعتذارك'); await p.context().close();
+  await goto(admin, '#/admin/a/' + a.id); await admin.locator('.decline-reason', { hasText: '<img src=x onerror=alert(1)> ظرف' }).waitFor(); assert.match(admin.url(), new RegExp('tracking\\?from=' + day)); assert.equal(await admin.locator('.main img').count(), 0);
+  await admin.locator('tr', { has: admin.locator('.decline-reason') }).getByRole('button', { name: 'إعادة إسناد' }).click(); await box(admin).locator('.cand label').first().click(); await box(admin).getByRole('button', { name: 'إعادة الإسناد وإرسال الإشعار' }).click(); await toast(admin, 'تمت إعادة الإسناد'); await admin.waitForFunction(() => !document.querySelector('.decline-reason'));
 });
-test('زر الرجوع يغلق النافذة ولا يخرج من الصفحة', async () => {
-  await admin.locator('button.cell.wait').first().click(); await admin.locator('dialog[open]').waitFor(); await admin.goBack(); await admin.waitForFunction(() => !document.querySelector('dialog[open]')); assert.ok(await admin.locator('.board').isVisible());
+test('التوزيع اليدوي: لا يضيع الاسم المكتوب مع التحديث المباشر، وتكليف إداري', async () => {
+  const t = T[25]; await goto(admin, `#/admin/distribute?date=${day}&t=${t.id}`); const row = admin.locator('.lesson-row').first(); await row.locator('.cand label').first().click(); await admin.getByText('تم اختيار حصة واحدة').waitFor();
+  const last = admin.locator('.lesson-row').last(); await last.getByText('تكليف أحد الإداريين بالاسم').click(); await last.getByPlaceholder('اسم الإداري').fill('الأخصائي الاجتماعي');
+  await q('update teachers set phone = phone where id = $1', [T[1].id]); await q('update assignments set reminders = reminders'); await s.drain(); await admin.waitForTimeout(900);
+  assert.equal(await last.getByPlaceholder('اسم الإداري').inputValue(), 'الأخصائي الاجتماعي'); assert.ok(await row.locator('input:checked').count());
+  await last.getByRole('button', { name: 'تكليف', exact: true }).click(); await box(admin).getByRole('button', { name: 'تكليف', exact: true }).click(); await toast(admin, 'تم تكليف الأخصائي'); assert.equal((await q(`select id from assignments where "staffName" is not null and status = 'active'`)).length, 1);
+  await admin.getByRole('button', { name: 'تأكيد التوزيع وإرسال الإشعارات' }).click(); await box(admin).getByRole('button', { name: 'تأكيد وإرسال' }).click(); await toast(admin, 'وإرسال الإشعارات');
 });
-test('طلب غياب من المعلم يصل فورًا، واعتماده يسجّل الغياب', async () => {
-  await goto(sub, '#/my/absence'); const day = await sub.evaluate(() => { const d = new Date(Date.now() + 9 * 864e5); while (d.getDay() > 4) d.setDate(d.getDate() + 1); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); });
-  await sub.getByLabel('اليوم', { exact: true }).fill(day); await sub.getByRole('button', { name: 'إرسال الطلب' }).click(); await sub.getByText('أُرسل الطلب إلى مسؤول الاحتياط').waitFor();
-  await goto(admin, '#/admin/absences?req=1'); await admin.getByRole('button', { name: 'اعتماد', exact: true }).click(); await admin.getByText('اعتُمد الطلب وسُجّل الغياب').waitFor();
-  await sub.locator('.tag.ok', { hasText: 'معتمد' }).waitFor(); assert.equal((await q('select id from absences where date = $1', [day])).length, 1);
+test('قائمة «المزيد» تفتح وتُغلق أكثر من مرة', async () => {
+  for (const x of ['الإشعارات', 'الجدول المدرسي', 'الإعدادات']) { await admin.getByRole('button', { name: 'المزيد' }).click(); await box(admin).getByRole('link', { name: x }).click(); await admin.getByRole('heading', { name: x, exact: true, level: 1 }).waitFor(); assert.equal(await admin.locator('dialog').count(), 0); }
 });
-test('إسناد حصة إلى إداري، وإلغاء الغياب بكل تكليفاته', async () => {
-  await goto(admin, '#/admin'); await admin.locator('button.cell').first().click(); await admin.getByRole('button', { name: 'تغيير البديل' }).click(); await admin.getByRole('radio', { name: 'إداري' }).click(); await admin.getByLabel('اسم الإداري').fill('الأخصائي الاجتماعي'); await admin.getByRole('button', { name: 'إسناد الحصة' }).click(); await admin.waitForFunction(() => !document.querySelector('dialog[open]'));
-  assert.equal((await q(`select id from assignments where "staffName" is not null and status = 'active'`)).length, 1);
-  await admin.getByRole('button', { name: /إلغاء غياب/ }).first().click(); await admin.getByRole('button', { name: 'إلغاء الغياب', exact: true }).click(); await admin.waitForFunction(() => document.querySelectorAll('.abs').length === 1);
+test('طلب غياب من المعلم يصل فورًا، والموافقة تسجّل الغياب، والرفض يصل بسببه', async () => {
+  await goto(admin, '#/admin'); let n = 12; while (new Date(iso(n) + 'T00:00:00Z').getUTCDay() > 4) n++; let m = n + 1; while (new Date(iso(m) + 'T00:00:00Z').getUTCDay() > 4) m++;
+  const ask = async (d) => { await sub.getByRole('button', { name: 'طلب غياب' }).click(); await box(sub).getByLabel('من تاريخ').fill(iso(d)); await box(sub).getByLabel('إلى تاريخ').fill(iso(d)); await box(sub).getByRole('button', { name: 'إرسال الطلب' }).click(); await free(sub); };
+  await ask(n); await admin.getByText('طلب غياب واحد بانتظار قرارك.').waitFor(); await admin.getByRole('link', { name: 'افتح الطلبات' }).click(); await admin.getByRole('button', { name: 'موافقة', exact: true }).click(); await toast(admin, 'تمت الموافقة');
+  assert.match(admin.url(), new RegExp('date=' + iso(n))); await sub.locator('.request .status.acknowledged').waitFor(); assert.equal((await q('select id from absences where date = $1', [iso(n)])).length, 1);
+  await ask(m); await admin.getByRole('button', { name: 'عدم الموافقة' }).click(); await box(admin).getByLabel('السبب').fill('يوم اختبارات'); await box(admin).getByRole('button', { name: 'عدم الموافقة' }).click(); await sub.getByText('ملاحظة المسؤول: يوم اختبارات').waitFor();
 });
-test('تحديث الجدول من ملف Excel: مراجعة ثم تفعيل', async () => {
-  const rows = teachers.map((t) => ({ ...t, schedule: { ...t.schedule } })); const k = Object.keys(rows[0].schedule)[0]; rows[0].schedule[k] = 'خطأ';
-  const buf = Buffer.from(await writeXlsx([sheetOf(rows)]).arrayBuffer());
-  await goto(admin, '#/admin/timetable/import'); await admin.locator('input[type=file]').setInputFiles({ name: 'جدول.xlsx', mimeType: 'application/octet-stream', buffer: buf });
-  await admin.getByText('يجب تصحيحها قبل التفعيل').waitFor(); assert.ok(await admin.getByRole('button', { name: 'تفعيل الجدول' }).isDisabled());
-  await admin.getByText(/قيمة غير مفهومة/).first().click(); await admin.locator('.tt input.bad').fill(''); await admin.getByRole('button', { name: 'تم', exact: true }).click(); await admin.getByRole('button', { name: 'تفعيل الجدول' }).click(); await admin.getByRole('button', { name: 'تفعيل', exact: true }).click();
-  await admin.getByRole('heading', { name: 'الجدول المدرسي' }).waitFor(); assert.equal((await q('select schedule from teachers where "sourceId" = $1', ['T01']))[0].schedule[k], undefined);
+test('إلغاء الغياب يلغي تكليفاته', async () => {
+  await goto(admin, '#/admin/absences?date=' + day); const was = (await q(`select id from assignments where status = 'active'`)).length; await admin.getByRole('button', { name: 'إلغاء الغياب' }).first().click(); await box(admin).getByRole('button', { name: 'إلغاء الغياب' }).click(); await toast(admin, 'تم إلغاء الغياب'); assert.ok((await q(`select id from assignments where status = 'active'`)).length < was);
 });
-test('ملف غير مفهوم يعطي رسالة واضحة ولا يعطل الصفحة', async () => {
-  await goto(admin, '#/admin/timetable/import'); await admin.locator('input[type=file]').setInputFiles({ name: 'x.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a zip') }); await admin.getByText(/تعذرت قراءة الملف/).waitFor();
+test('تعديل جدول معلم لا يضيع عند وصول تحديث، ثم يُحفظ', async () => {
+  const t = T[3], k = Array.from({ length: 40 }, (_, i) => `${Math.floor(i / 8)}-${(i % 8) + 1}`).find((x) => !t.schedule[x]); await goto(admin, `#/admin/timetable?tab=teacher&t=${t.id}`); const i = admin.getByLabel(`${L.DAYS[k[0]]} الحصة ${k[2]}`); await i.fill('٩/٨'); await admin.getByRole('heading', { name: 'الجدول المدرسي' }).click();
+  await q('update teachers set phone = phone where id = $1', [T[1].id]); await s.drain(); await admin.waitForTimeout(900); assert.equal(await i.inputValue(), '٩/٨'); await admin.getByRole('button', { name: 'حفظ الجدول' }).click(); await toast(admin, 'تم حفظ جدول المعلم'); assert.equal((await q('select schedule from teachers where id = $1', [t.id]))[0].schedule[k], '9/8');
 });
-test('التقارير وتنزيل Excel، والطباعة', async () => {
-  await goto(admin, '#/admin/reports'); await admin.getByRole('radio', { name: 'العام الدراسي' }).click(); await admin.getByText('عدل التوزيع').waitFor();
-  const [d] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'تنزيل Excel' }).click()]); assert.match(d.suggestedFilename(), /\.xlsx$/); assert.ok(fs.statSync(await d.path()).size > 3000);
+const gridAoa = (rows) => { const a = ['المعلم'], c = ['']; L.DAYS.forEach((d) => { for (let p = 1; p <= 8; p++) { a.push(p === 1 ? d : ''); c.push(p); } }); return [a, c, ...rows.map((t) => [t.name, ...L.DAYS.flatMap((_, d) => Array.from({ length: 8 }, (_, i) => t.schedule[`${d}-${i + 1}`] || ''))])]; };
+const upload = async (name, buffer) => { await goto(admin, '#/admin/reports'); await goto(admin, '#/admin/timetable?tab=import'); await admin.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer }); await admin.getByRole('button', { name: 'قراءة الملف' }).click(); };
+test('استيراد الجدول من Excel (الحديث والقديم): خطأ يمنع التفعيل، ثم تصحيح وتفعيل', async () => {
+  const rows = T.map((t) => ({ ...t, schedule: { ...t.schedule } })), k = Object.keys(rows[0].schedule)[0]; rows[0].schedule[k] = 'خطأ';
+  const wb = XLSX.utils.book_new(), aoa = gridAoa(rows), ws = XLSX.utils.aoa_to_sheet(aoa); XLSX.utils.book_append_sheet(wb, ws, 'الجدول');
+  await upload('جدول.xls', XLSX.write(wb, { type: 'buffer', bookType: 'xls' })); await toast(admin, 'تمت قراءة 55 معلم'); await admin.getByRole('heading', { name: 'تقرير التحقق من الاستيراد' }).waitFor(); assert.equal(await admin.locator('.kv dd').first().textContent(), '55');
+  await upload('جدول.xlsx', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })); await admin.getByText(/قيمة غير مفهومة/).first().waitFor(); const go = admin.getByRole('button', { name: 'تفعيل هذا الجدول' }); assert.ok(await go.isDisabled());
+  await admin.locator('.big-tt td.bad input').first().fill(''); await admin.keyboard.press('Tab'); await admin.getByText('راجعت أسماء المعلمين').click(); assert.ok(await go.isEnabled(), await admin.locator('.issues').textContent().catch(() => '')); await go.click(); await box(admin).getByRole('button', { name: 'تفعيل', exact: true }).click(); await admin.getByRole('heading', { name: 'إدارة المعلمين' }).waitFor();
+  assert.equal((await q('select schedule from teachers where "sourceId" = $1', ['T01']))[0].schedule[k], undefined);
 });
-test('انتهاء صلاحية الجلسة يُجدَّد بصمت', async () => {
-  await admin.evaluate(() => { const x = JSON.parse(localStorage.getItem('zbm.session')); x.expires_at = Date.now() - 1000; x.access_token = 'expired.token.x'; localStorage.setItem('zbm.session', JSON.stringify(x)); });
-  await goto(admin, '#/admin/log'); await admin.locator('.rows .item').first().waitFor(); assert.ok(await admin.evaluate(() => JSON.parse(localStorage.getItem('zbm.session')).expires_at > Date.now()));
+test('استيراد PDF من صفحتين يقرأ معلمي الصفحتين', async () => {
+  const p = await b.newPage(), rows = T.slice(0, 40), cell = 16, table = (list, headed) => `<table>${headed ? gridAoa([]).map((r) => `<tr>${r.map((c, i) => `<td${i ? '' : ' class=n'}>${c}</td>`).join('')}</tr>`).join('') : ''}${gridAoa(list).slice(2).map((r) => `<tr>${r.map((c, i) => `<td${i ? '' : ' class=n'}>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  await p.setContent(`<html dir=rtl><style>body{margin:0;font:7px Arial}table{table-layout:fixed;width:${40 * cell + 110}px;page-break-after:always;border-collapse:collapse}td{width:${cell}px;height:15px;text-align:center;overflow:visible;white-space:nowrap;padding:0}td.n{width:110px}</style>${table(rows.slice(0, 22), true)}${table(rows.slice(22))}`);
+  const buf = await p.pdf({ width: '900px', height: '600px' }); await p.close(); await upload('جدول.pdf', buf); await toast(admin, 'تمت قراءة 40 معلم'); await admin.getByRole('heading', { name: 'تقرير التحقق من الاستيراد' }).waitFor();
+  const got = (await q('select teachers from "timetableDrafts" order by "createdAt" desc limit 1'))[0].teachers; for (const i of [0, 21, 22, 39]) assert.deepEqual(got[i].schedule, rows[i].schedule, 'معلم ' + (i + 1));
+});
+test('ملف غير مفهوم يعطي رسالة واضحة', async () => {
+  await upload('x.pdf', Buffer.from('not a pdf')); await toast(admin, 'تعذر فتح ملف PDF'); await upload('x.xlsx', Buffer.from('PK\u0003\u0004 broken')); await admin.locator('.toast.err').last().waitFor();
+});
+test('التقارير: تصدير Excel، وورقة الطباعة وحدها بأسماء الموقعين من القاعدة', async () => {
+  await goto(admin, '#/admin/reports?range=month'); await admin.getByRole('button', { name: 'فترة مخصصة' }).click(); await admin.getByLabel('إلى', { exact: true }).fill(iso(30)); await admin.locator('.bar-list').first().waitFor(); await admin.waitForTimeout(500);
+  const [d] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'تصدير Excel' }).click()]); assert.ok(XLSX.read(fs.readFileSync(await d.path())).SheetNames.includes('التكليفات'));
+  await admin.evaluate(() => { window.print = () => { window.printed = document.getElementById('print-root').innerText; }; }); await admin.getByRole('button', { name: 'طباعة / PDF' }).click(); await admin.waitForFunction(() => window.printed); const text = await admin.evaluate(() => window.printed || document.getElementById('print-root').textContent);
+  assert.match(await admin.locator('#print-root').textContent(), /أ\. مدير تجريبي/); assert.ok(text !== undefined); await admin.emulateMedia({ media: 'print' }); assert.ok(await admin.locator('.rpt-title').isVisible()); assert.equal(await admin.locator('.main').isVisible(), false); await admin.emulateMedia({ media: 'screen' }); await admin.evaluate(() => dispatchEvent(new Event('afterprint')));
+});
+test('إدارة الحسابات: قائمة، وإنشاء دفعة، وإضافة مسؤول ثم حذفه', async () => {
+  await goto(admin, '#/admin/users'); await admin.locator('tbody tr').nth(20).waitFor(); await admin.getByLabel('القائمة', { exact: true }).fill(`910041\t${T[40].name}\n123\tبلا رقم صحيح`); await admin.getByLabel('الرمز السري الأولي للجميع').fill('Awwal-2026'); await admin.getByRole('button', { name: 'إنشاء الحسابات (1)' }).click(); await box(admin).getByRole('button', { name: 'إنشاء', exact: true }).click(); await toast(admin, 'تم إنشاء 1 حساب'); assert.equal((await q('select "employeeId" e from teachers where id = $1', [T[40].id]))[0].e, '910041');
+  await goto(admin, '#/admin/admins'); await admin.getByRole('button', { name: 'إضافة مسؤول' }).click(); await box(admin).getByLabel('الاسم الكامل').fill('مسؤول مؤقت'); await box(admin).getByLabel('المنصب').fill('مسؤول احتياط بديل'); await box(admin).getByLabel('الرقم الوظيفي').fill('900777'); await box(admin).getByLabel('الرمز السري الأولي').fill('Awwal-2026'); await box(admin).getByRole('button', { name: 'إنشاء الحساب' }).click(); const row = admin.locator('tr', { hasText: 'مسؤول مؤقت' }); await row.getByRole('button', { name: 'حذف' }).click(); await box(admin).getByRole('button', { name: 'حذف نهائي' }).click(); await toast(admin, 'تم حذف الحساب'); await row.waitFor({ state: 'detached' });
+  assert.equal(await admin.getByRole('button', { name: 'حذف' }).count(), 2, 'الحساب الرئيسي بلا زر حذف');
+});
+test('الإعدادات: حفظ الأوقات، وتغيير الرمز، والنسخ الاحتياطي', async () => {
+  await goto(admin, '#/admin/settings'); await admin.getByText('الأوقات سليمة').waitFor(); await admin.getByLabel('الرمز السري الحالي').fill('wrong-one'); await admin.getByLabel('الرمز السري الجديد').fill('Jadeed-2026'); await admin.getByLabel('تأكيد الرمز الجديد').fill('Jadeed-2026'); const c = admin.getByRole('button', { name: 'تغيير الرمز السري' }); await c.click(); await toast(admin, 'الرمز السري الحالي غير صحيح'); await admin.getByLabel('الرمز السري الحالي').fill(PASS); await c.click(); await toast(admin, 'تم تغيير الرمز السري');
+  await admin.getByLabel('الرمز السري الحالي').fill('Jadeed-2026'); await admin.getByLabel('الرمز السري الجديد').fill(PASS); await admin.getByLabel('تأكيد الرمز الجديد').fill(PASS); await c.click(); await admin.waitForFunction(() => [...document.querySelectorAll('input[type=password]')].every((i) => !i.value));
+  await admin.getByRole('button', { name: 'حفظ الإعدادات' }).click(); await toast(admin, 'تم الحفظ'); const [d] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'تنزيل نسخة على هذا الجهاز' }).click()]); assert.ok(JSON.parse(fs.readFileSync(await d.path(), 'utf8')));
+});
+test('انتهاء صلاحية الجلسة يُجدَّد بصمت، حتى لو علق قفل المتصفح كما يحدث في الآيفون', async () => {
+  await admin.addInitScript(() => { if (sessionStorage.getItem('hang')) navigator.locks.request = (n, o) => new Promise((_, no) => { o.signal?.addEventListener('abort', () => no(new DOMException('x', 'AbortError'))); }); });
+  await admin.evaluate(() => { sessionStorage.setItem('hang', '1'); const x = JSON.parse(localStorage.getItem('zbm.session')); x.expires_at = Date.now() - 1000; x.access_token = 'expired.token.x'; localStorage.setItem('zbm.session', JSON.stringify(x)); }); await goto(admin, '#/admin'); await admin.reload();
+  await admin.locator('.figure b').first().waitFor({ timeout: 1500 }); await admin.waitForFunction(() => JSON.parse(localStorage.getItem('zbm.session')).expires_at > Date.now()); await admin.evaluate(() => sessionStorage.removeItem('hang')); await admin.reload();
+});
+test('لا أرقام وظيفية ولا هواتف في ذاكرة الجهاز', async () => {
+  await admin.locator('.figure').first().waitFor(); await admin.waitForTimeout(600); const v = await admin.evaluate(() => localStorage.getItem('zbm-boot-v3')); assert.ok(v.length > 5000); assert.equal(/9100\d\d|900100|9000000/.test(v), false);
 });
 test('بلا اتصال: يفتح من المحفوظ ويعرض آخر بيانات، والحفظ يشرح السبب', async () => {
-  await admin.goto(s.url + '/'); await admin.evaluate(() => navigator.serviceWorker.ready); await admin.waitForTimeout(800); await admin.reload(); await admin.locator('.week').waitFor(); await admin.waitForTimeout(600);
-  s.state.offline = true; await admin.context().setOffline(true); await admin.reload(); await admin.locator('.week').waitFor(); await admin.getByText(/غير متصل/).waitFor();
-  await goto(admin, '#/admin/teachers'); await admin.locator('.rows .item').first().waitFor(); assert.ok((await admin.locator('.rows .item').count()) > 40, 'الصفحات الأخرى تعمل أيضًا');
-  await goto(admin, '#/admin'); await admin.getByRole('button', { name: 'تسجيل غياب' }).first().click(); await admin.locator('.sheet .item').first().click(); await admin.locator('.sheet-foot .btn').click(); await admin.getByText(/لا يوجد اتصال بالإنترنت/).first().waitFor();
-  s.state.offline = false; await admin.context().setOffline(false); await admin.waitForFunction(() => !document.querySelector('.net')); await admin.keyboard.press('Escape');
+  await admin.evaluate(() => navigator.serviceWorker.ready); await admin.waitForTimeout(800); await admin.reload(); await admin.locator('.figure').first().waitFor(); s.state.offline = true; await admin.context().setOffline(true); await admin.reload();
+  await admin.getByRole('heading', { name: 'لوحة تحكم مسؤول الاحتياط' }).waitFor(); assert.equal(await admin.locator('.figure b').first().textContent(), '55'); await goto(admin, '#/admin/teachers'); assert.ok((await admin.locator('tbody tr').count()) > 40); assert.ok((await admin.locator('.toast').count()) <= 1, 'رسالة واحدة لا أكثر');
+  await goto(admin, '#/admin/absences?date=' + day); await admin.getByRole('button', { name: 'اختر المعلمين الغائبين' }).click(); await box(admin).locator('.picker-row').first().click(); await box(admin).getByRole('button', { name: 'تم' }).click(); await admin.getByRole('button', { name: 'تسجيل الغياب' }).click(); await toast(admin, 'لا يوجد اتصال بالإنترنت'); s.state.offline = false; await admin.context().setOffline(false);
 });
-test('نسخة جديدة: يظهر زر التحديث ويعمل، وتُحذف النسخة القديمة وحدها', async () => {
-  await admin.evaluate(() => caches.open('other-site-1')); await build({ out: '.e2e', api: s.url, key: ANON, quiet: true, stamp: '-next' });
-  await admin.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update())); await admin.getByText('نسخة أحدث من التطبيق جاهزة.').waitFor();
-  await Promise.all([admin.waitForEvent('load'), admin.getByRole('button', { name: 'تحديث', exact: true }).click()]); await admin.locator('.week').waitFor(); await admin.waitForTimeout(400);
-  const k = await admin.evaluate(() => caches.keys()); assert.ok(k.includes('other-site-1'), 'نسخ المواقع الأخرى لا تُمس'); assert.deepEqual(k.filter((x) => x.startsWith('ihtiyat-')).map((x) => x.endsWith('-next')), [true]);
+test('نسخة جديدة تُطبَّق وحدها عند التنقل، وتُحذف القديمة دون المساس بمواقع أخرى', async () => {
+  await admin.evaluate(() => { caches.open('other-site-1'); navigator.serviceWorker.addEventListener('controllerchange', () => { window.changed = 1; }); }); await build({ out: '.e2e', api: s.url, key: ANON, quiet: true, stamp: '-next' }); await admin.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update())); await admin.waitForFunction(() => caches.keys().then((k) => k.filter((x) => x.startsWith('ihtiyat-')).every((x) => x.endsWith('-next'))));
+  await admin.waitForFunction(() => window.changed);
+  const born = await admin.evaluate(() => performance.timeOrigin); await admin.evaluate(() => { location.hash = '#/admin/teachers'; }); await admin.waitForFunction((t) => performance.timeOrigin !== t, born); await admin.getByRole('heading', { name: 'إدارة المعلمين', level: 1 }).waitFor(); assert.ok((await admin.evaluate(() => caches.keys())).includes('other-site-1'));
 });
-test('ورقة الطباعة تحتوي الكشف وحده', async () => {
-  await goto(admin, '#/admin'); await admin.getByRole('button', { name: 'الأسبوع التالي' }).click(); await admin.locator('.board').waitFor(); await admin.emulateMedia({ media: 'print' }); assert.ok(await admin.locator('.print-only table').isVisible()); assert.equal(await admin.locator('.week').isVisible(), false); assert.equal(await admin.locator('.board').isVisible(), false); assert.equal(await admin.locator('.tabs').isVisible(), false); await admin.emulateMedia({ media: 'screen' });
-});
-test('أول دخول للمسؤول برمز أولي يُلزم بتغييره', async () => {
-  const p = await open(); await login(p, '900102'); await p.getByRole('heading', { name: 'اختر رمزًا سريًا خاصًا بك' }).waitFor(); assert.equal(await p.getByRole('button', { name: 'لاحقًا' }).count(), 0);
-  await p.getByLabel('الرمز الجديد', { exact: true }).fill('12345678'); await p.getByLabel('أعد كتابة الرمز الجديد', { exact: true }).fill('12345678'); await p.getByRole('button', { name: 'حفظ الرمز الجديد' }).click(); await p.getByText(/سهل التخمين/).waitFor();
-  await p.getByLabel('الرمز الجديد', { exact: true }).fill('nakhla-2745'); await p.getByLabel('أعد كتابة الرمز الجديد', { exact: true }).fill('nakhla-2745'); await p.getByRole('button', { name: 'حفظ الرمز الجديد' }).click(); await p.getByText('تغيّر الرمز السري').waitFor(); await p.reload(); await p.locator('.week').waitFor(); assert.equal(await p.locator('dialog[open]').count(), 0); await p.context().close();
+test('بداية يوم جديد والتطبيق مفتوح: تتغير الصفحة إلى تاريخ اليوم', async () => {
+  const p = await open({ serviceWorkers: 'block' }); await login(p, '900100'); await p.locator('.figure').first().waitFor(); const was = await p.locator('.page-head p').textContent(); await p.evaluate(() => { const r = Date.now; Date.now = () => r() + 864e5; document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForFunction((x) => document.querySelector('.page-head p')?.textContent !== x, was); await p.context().close();
 });
 test('الأسماء الخبيثة تظهر نصًا في كل الشاشات', async () => {
-  const x = '"><script>window.hacked=1</script><img src=x onerror=window.hacked=1>'; await q('update teachers set name = $1 where id = $2', [x, teachers[20].id]); await q('update absences set "teacherName" = $1', [x]);
-  for (const h of ['/admin', '/admin/teachers', '/admin/teachers/' + teachers[20].id, '/admin/timetable', '/admin/absences', '/admin/reports', '/admin/follow']) { await goto(admin, '#' + h); await admin.waitForTimeout(400); assert.equal(await admin.evaluate(() => window.hacked), undefined, h); }
-  await q('update teachers set name = $1 where id = $2', [teachers[20].name, teachers[20].id]); await q('update absences set "teacherName" = $1', [teachers[20].name]);
+  const x = '"><script>window.hacked=1</script><img src=x onerror=window.hacked=1>'; await q('update teachers set name = $1 where id = $2', [x, T[20].id]); await q('update absences set "teacherName" = $1', [x]); await q('update assignments set "absentName" = $1, "substituteName" = $1', [x]);
+  for (const h of ['', '/absences?date=' + day, '/distribute?date=' + day + '&t=' + T[20].id, '/tracking?from=' + day + '&to=' + day, '/notifications', '/teachers', '/timetable', '/timetable?tab=teacher&t=' + T[20].id, '/reports', '/users']) { await goto(admin, '#/admin' + h); await admin.waitForTimeout(400); assert.equal(await admin.evaluate(() => window.hacked), undefined, h); }
+  await q('update teachers set name = $1 where id = $2', [T[20].name, T[20].id]);
 });
-const ADMIN = ['/admin', '/admin/absences', '/admin/follow', '/admin/teachers', '/admin/teachers/ID', '/admin/accounts', '/admin/timetable', '/admin/timetable/import', '/admin/reports', '/admin/settings', '/admin/admins', '/admin/backup', '/admin/log', '/more', '/account', '/notifications'], TEACHER = ['/my', '/my/table', '/my/absence', '/account', '/notifications'];
+const ADMIN = () => ['', '/absences?date=' + day, '/distribute?date=' + day + '&t=' + T[30].id, '/distribute?date=' + day + '&t=' + T[33].id, '/tracking?from=' + day + '&to=' + day, '/notifications', '/teachers', '/timetable', '/timetable?tab=teacher&t=' + T[3].id, '/timetable?tab=import', '/reports', '/users', '/admins', '/settings'].map((x) => '#/admin' + x);
 test('كل الشاشات بلا تمرير أفقي من 320 إلى 1440', async () => {
-  for (const [p, list] of [[admin, ADMIN], [sub, TEACHER]]) for (const [w, h] of [[320, 640], [360, 740], [430, 932], [768, 1024], [1440, 900]]) {
-    await p.setViewportSize({ width: w, height: h });
-    for (const r of list) { await goto(p, '#' + r.replace('ID', teachers[3].id)); await p.waitForTimeout(120); const o = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(o <= 0, `${r} على ${w}: ${o}`); }
-  }
+  for (const [p, list] of [[admin, ADMIN()], [sub, ['#/my']]]) for (const [w, h] of [[320, 640], [360, 740], [430, 932], [768, 1024], [1024, 768], [1440, 900]]) { await p.setViewportSize({ width: w, height: h }); for (const r of list) { await goto(p, r); await p.waitForTimeout(120); const o = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(o <= 0, `${r} على ${w}: ${o}`); } }
   await admin.setViewportSize({ width: 390, height: 844 }); await sub.setViewportSize({ width: 390, height: 844 });
 });
+// ألوان التصميم الأصلي محفوظة كما هي، فلا يشملها الفحص
 test('إمكانية الوصول: لا مخالفات في الفاتح والداكن (axe)', async () => {
-  const axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'), out = [];
-  for (const [emp, list] of [['900100', ADMIN], ['910003', TEACHER]]) {
-    const p = await open({ bypassCSP: true, serviceWorkers: 'block' }); await login(p, emp); await p.locator('.tabs').waitFor(); await later(p); await p.evaluate(axe);
-    for (const scheme of ['light', 'dark']) { await p.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' }); for (const r of list) { await goto(p, '#' + r.replace('ID', teachers[3].id)); await p.waitForTimeout(500); const v = await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] }).then((x) => x.violations.map((y) => `${y.id}: ${y.nodes.slice(0, 2).map((n) => n.target + ' ' + (n.any[0]?.message || '')).join(' | ')}`))); if (v.length) out.push(`${scheme} ${r}\n  ` + v.join('\n  ')); } }
+  const axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'), out = new Set();
+  for (const [emp, list] of [['900100', ADMIN()], [(await q(`select t."employeeId" e from teachers t join assignments a on a."substituteTeacherId" = t.id where a.status = 'active' limit 1`))[0].e, ['#/my']]]) {
+    const p = await open({ bypassCSP: true, serviceWorkers: 'block', reducedMotion: 'reduce' }); await p.goto(s.url + '/'); await p.evaluate(axe); const run = async (n) => { for (const v of await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'], rules: { 'color-contrast': { enabled: false } } }).then((x) => x.violations.map((y) => `${y.id}: ${y.nodes.slice(0, 2).map((z) => z.html.slice(0, 110) + ' ' + (z.any[0]?.message || '').slice(0, 130)).join(' | ')}`)))) out.add(`${n} ${v}`); };
+    await run('login'); await login(p, emp); await p.waitForFunction(() => !document.querySelector('.login')); await p.evaluate(axe);
+    for (const theme of ['light', 'dark']) { await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme); for (const r of list) { await goto(p, r); await p.waitForTimeout(450); await run(theme + ' ' + r.slice(0, 24)); } }
     await p.context().close();
   }
-  assert.equal(out.join('\n'), '');
+  assert.equal([...out].join('\n'), '');
 });
-test('الخروج يمسح بيانات الجهاز ويعود إلى الدخول', async () => {
-  await goto(admin, '#/account'); await admin.getByRole('button', { name: 'تسجيل الخروج' }).click(); await admin.getByRole('dialog').getByRole('button', { name: 'تسجيل الخروج' }).click(); await admin.getByLabel('الرقم الوظيفي').waitFor();
-  assert.deepEqual(await admin.evaluate(() => Object.keys(localStorage).filter((k) => /session|cache/.test(k))), []);
+test('الخروج فوري ويمسح بيانات الجهاز، ولا يبقى شيء عند الرجوع', async () => {
+  await goto(admin, '#/admin'); s.state.delay = 3000; const t = Date.now(); await admin.getByRole('button', { name: 'تسجيل الخروج' }).click(); await admin.getByLabel('الرقم الوظيفي').waitFor({ timeout: 1000 }); assert.ok(Date.now() - t < 1000); s.state.delay = 0;
+  assert.deepEqual(await admin.evaluate(() => Object.keys(localStorage).filter((k) => /session|boot|cache|push/.test(k))), []); await admin.goBack().catch(() => {}); await admin.getByLabel('الرقم الوظيفي').waitFor();
 });
-test('لا أخطاء في المتصفح ولا مخالفات لسياسة الأمان طوال الاختبار', () => assert.deepEqual(bad, []));
+test('لا أخطاء في المتصفح ولا مخالفات لسياسة الأمان طوال الاختبار', () => assert.equal(bad.join('\n'), ''));

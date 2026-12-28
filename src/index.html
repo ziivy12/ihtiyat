@@ -2,27 +2,31 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' %CONNECT%; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
-<title>الاحتياط الإلكتروني</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="توزيع حصص الاحتياط ومتابعتها في مدرسة زياد بن المهلب.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' %SCRIPTS%; style-src 'self' %STYLE%; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' %CONNECT%; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الاحتياط الإلكتروني — مدرسة زياد بن المهلب</title>
+<meta name="description" content="الاحتياط الإلكتروني: نظام إدارة حصص الاحتياط لمدرسة زياد بن المهلب">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#0b3631">
+<meta name="theme-color" content="#0F3D3A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="الاحتياط">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="الاحتياط الإلكتروني">
+<script>%HEAD%</script>
+<style>%CSS%</style>
 <link rel="preconnect" href="%API%" crossorigin>
 %PRELOAD%
-<link rel="stylesheet" href="%CSS%">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+%SPLASH%
 </head>
 <body>
-<div id="app"><div class="boot"><img src="icon.svg" width="72" height="72" alt=""><p>الاحتياط الإلكتروني</p></div></div>
-<noscript>يحتاج التطبيق إلى تشغيل JavaScript في المتصفح.</noscript>
+<div id="app"><div class="boot" id="boot0" role="status"><img src="icons/logo-256.png" alt="" width="88" height="88"><div class="boot-rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>جاري تحميل النظام…</span></div>%LOGIN%</div>
+<div class="toasts" id="toasts" aria-live="polite" popover="manual"></div>
+<noscript>يتطلب هذا النظام تفعيل JavaScript في المتصفح.</noscript>
+<script>%TAIL%</script>
 <script type="module" src="%JS%"></script>
 </body>
 </html>

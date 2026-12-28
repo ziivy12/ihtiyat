@@ -118,7 +118,7 @@ export async function startServer({ port = 0, dir = 'docs', db: given, sent = []
   const userOf = (r) => ({ id: r.id, aud: 'authenticated', role: 'authenticated', email: r.email, user_metadata: r.raw_user_meta_data, last_sign_in_at: r.last_sign_in_at });
   async function auth(p, u, req, body, who, send) {
     const one = async (sql, v) => (await db.query(sql, v)).rows[0];
-    const grant = async (r) => { const rt = crypto.randomBytes(12).toString('hex'); await db.query('insert into auth.sessions(user_id, refresh_token) values ($1, $2)', [r.id, rt]); const ttl = state.ttl || 3600; return { access_token: jwt({ sub: r.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + ttl }), token_type: 'bearer', expires_in: ttl, refresh_token: rt, user: userOf(r) }; };
+    const grant = async (r) => { const rt = crypto.randomBytes(12).toString('hex'); await db.query('insert into auth.sessions(user_id, refresh_token) values ($1, $2)', [r.id, rt]); const ttl = state.ttl || 3600; return { access_token: jwt({ sub: r.id, email: r.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + ttl }), token_type: 'bearer', expires_in: ttl, refresh_token: rt, user: userOf(r) }; };
     if (p === '/auth/v1/token') {
       if (u.searchParams.get('grant_type') === 'password') {
         const r = await one('select * from auth.users where email = $1 and encrypted_password = extensions.crypt($2, encrypted_password)', [body.email, body.password]);
@@ -141,6 +141,7 @@ export async function startServer({ port = 0, dir = 'docs', db: given, sent = []
     if (p.startsWith('/auth/v1/admin/users')) {
       if (who?.role !== 'service_role') return send(403, { error_code: 'not_admin' });
       const id = p.split('/')[5];
+      if (req.method === 'GET') { const r = await one('select * from auth.users where id = $1', [id]); return r ? send(200, userOf(r)) : send(404, { error_code: 'user_not_found', msg: 'User not found' }); }
       if (req.method === 'DELETE') { await db.query('delete from auth.users where id = $1', [id]); return send(200, {}); }
       try {
         const r = req.method === 'POST' ? await one(`insert into auth.users(email, encrypted_password, raw_user_meta_data) values ($1, extensions.crypt($2, extensions.gen_salt('bf', 4)), $3) returning *`, [body.email, body.password, JSON.stringify(body.user_metadata || {})])
