@@ -85,6 +85,19 @@ test('التوزيع اليدوي: لا يضيع الاسم المكتوب مع 
 test('قائمة «المزيد» تفتح وتُغلق أكثر من مرة', async () => {
   for (const x of ['الإشعارات', 'الجدول المدرسي', 'الإعدادات']) { await admin.getByRole('button', { name: 'المزيد' }).click(); await box(admin).getByRole('link', { name: x }).click(); await admin.getByRole('heading', { name: x, exact: true, level: 1 }).waitFor(); assert.equal(await admin.locator('dialog').count(), 0); }
 });
+test('الحصة الجارية تضيء بالذهبي في وقتها وتنتقل مع بداية التالية', async () => {
+  const ps = (await q("select periods from settings where id='school'"))[0].periods;
+  let n = 1; while (new Date(iso(n) + 'T00:00:00Z').getUTCDay() !== 0) n++;
+  const at = (hm, off = 0) => new Date(Date.parse(iso(n) + 'T' + hm + ':00+04:00') + off), p = await open({ serviceWorkers: 'block' });
+  await p.clock.install({ time: new Date() }); await login(p, '910001'); await p.locator('.tt').waitFor();
+  await p.clock.setFixedTime(at(ps[0].start, 6e4)); await p.evaluate(() => { location.hash = '#/my/absence'; }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = '#/my'; }); await p.locator('.tt').waitFor();
+  const cells = () => p.evaluate(() => [...document.querySelectorAll('.tt td')].map((c, i) => (c.classList.contains('now') ? i : -1)).filter((i) => i >= 0)), rail = () => p.evaluate(() => [...document.querySelectorAll('.t-hero .slot')].map((c, i) => (c.classList.contains('now') ? i : -1)).filter((i) => i >= 0));
+  assert.deepEqual([await cells(), await rail()], [[0], [0]]); assert.match(await p.locator('#now-box').innerText(), /الحصة الأولى[\s\S]*باقي/);
+  if (process.env.SHOT) for (const k of [0, 1, 2, 3]) { await p.clock.setFixedTime(at(ps[k].start, 6e4)); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.screenshot({ path: 'private/now-' + k + '.png', fullPage: true }); }
+  await p.clock.setFixedTime(at(ps[1].start)); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); assert.deepEqual([await cells(), await rail()], [[1], [1]]);
+  await p.clock.setFixedTime(at(ps[7].end)); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); assert.deepEqual([await cells(), await rail()], [[], []]); assert.match(await p.locator('#now-box').innerText(), /انتهت حصص اليوم/);
+  await p.context().close();
+});
 test('طلب غياب من المعلم يصل فورًا، والموافقة تسجّل الغياب، والرفض يصل بسببه', async () => {
   await goto(admin, '#/admin'); let n = 12; while (new Date(iso(n) + 'T00:00:00Z').getUTCDay() > 4) n++; let m = n + 1; while (new Date(iso(m) + 'T00:00:00Z').getUTCDay() > 4) m++;
   const ask = async (d) => { await sub.getByRole('button', { name: 'طلب غياب' }).click(); await box(sub).waitFor(); assert.equal(await sub.evaluate(() => document.activeElement.tagName), 'H2', 'منتقي التاريخ لا يُفتح وحده'); await box(sub).getByLabel('من تاريخ').fill(iso(d)); await box(sub).getByLabel('إلى تاريخ').fill(iso(d)); await box(sub).getByRole('button', { name: 'إرسال الطلب' }).click(); await free(sub); };

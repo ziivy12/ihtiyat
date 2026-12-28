@@ -27,6 +27,7 @@
   --teal-100: #DDEDEA;
   --teal-50: #EEF6F4;
   --amber: #E3A33B;
+  --gold: #FFD028;
   --amber-ink: #8A5A0B;
   --amber-bg: #FBF0DC;
   --green: #23845A;
@@ -438,6 +439,25 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 .t-hero .rail .slot.lesson { background: rgba(255, 255, 255, .16); }
 .t-hero .rail .slot.sub { background: var(--amber); border-color: var(--amber); color: #2B1B00; }
 .t-hero .rail .slot.sub .p, .t-hero .rail .slot.sub .t, .t-hero .rail .slot.sub .v { color: #2B1B00; }
+/* خانة «الحصة الآن» */
+.now-box { margin-top: 16px; border-radius: var(--radius-m); padding: 12px 14px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #EAF3F1; }
+.now-box .now-main { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.now-box .k { font-size: .76rem; opacity: .8; }
+.now-box .now-main b { display: block; font-size: 1.15rem; line-height: 1.5; }
+.now-box .c { font-size: .95rem; }
+.now-box .left { text-align: center; flex: none; }
+.now-box .left b { font-size: 1rem; }
+.now-box .left span { font-size: .78rem; opacity: .85; }
+.now-box .next { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .14); font-size: .84rem; }
+.now-box.live { background: linear-gradient(160deg, #FFE577, var(--gold)); border-color: #E0AC00; color: #2B1B00; }
+.now-box.live .next { border-top-color: rgba(43, 27, 0, .2); }
+.now-box.live :is(.k, .left span) { opacity: 1; }
+/* الحصة الجارية: ذهبي مضيء لحصة المعلم، وإطار ذهبي فقط إن كان وقتها فراغًا */
+.t-hero .rail .slot.now, .tt td.now { border-color: var(--gold); box-shadow: 0 0 0 1.5px var(--gold); }
+.t-hero .rail .slot.now::after { display: none; }
+.t-hero .rail .slot.now:is(.lesson, .sub), .tt td.now:is(.on, .sub) { background: linear-gradient(160deg, #FFE577, var(--gold)); border-color: #E0AC00; color: #2B1B00; font-weight: 700; animation: now-glow 2.4s ease-in-out infinite; }
+.t-hero .rail .slot.now:is(.lesson, .sub) :is(.p, .v, .t) { color: #2B1B00; }
+@keyframes now-glow { 0%, 100% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 5px rgba(255, 208, 40, .45); } 50% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 14px rgba(255, 208, 40, .95); } }
 .t-hero .legend { display: flex; gap: 14px; margin-top: 12px; font-size: .78rem; color: #9FC1BB; }
 .t-hero .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; }
 .t-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
@@ -707,6 +727,7 @@ dialog.modal .m-foot { padding: 12px 20px 18px; display: flex; gap: 8px; justify
 :root[data-theme="dark"] .rail .slot.sub,
 :root[data-theme="dark"] .tt td.sub,
 :root[data-theme="dark"] .note.warn { border-color: #6B5320; }
+:root[data-theme="dark"] .tt td.now { border-color: var(--gold); }
 :root[data-theme="dark"] .rail .slot.done { border-color: #2C5E46; }
 :root[data-theme="dark"] .btn.danger,
 :root[data-theme="dark"] .btn.decline,

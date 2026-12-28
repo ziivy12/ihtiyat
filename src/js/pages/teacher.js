@@ -44,10 +44,45 @@ export async function render(root, r, fbMod) {
   const me = () => store.teachersById.get(store.teacherId) || { name: store.profile?.displayName || '', schedule: {} };
   const today = L.todayMuscat();
 
+  /** رقم الحصة الجارية الآن بتوقيت مسقط، أو 0 خارج أوقات الحصص */
+  function currentPeriod() {
+    if (L.schoolDayIndex(today) < 0 || L.todayMuscat() !== today) return 0;
+    const hm = new Date(Date.now() + 4 * 3600 * 1000).toISOString().slice(11, 16);
+    return (store.settings.periods || []).slice(0, L.PERIODS).findIndex((p) => p && p.start && p.end && hm >= p.start && hm < p.end) + 1;
+  }
+
+  /** خانة «الحصة الآن»: ما يجري في هذه اللحظة، وكم بقي عليه، وحصة المعلم التالية */
+  function nowBox(day, cur, subs) {
+    const st = store.settings, ps = (st.periods || []).slice(0, L.PERIODS), t = me();
+    if (day < 0 || !ps.some((p) => p && p.start && p.end)) return null;
+    const now = L.toMinutes(new Date(Date.now() + 4 * 3600 * 1000).toISOString().slice(11, 16));
+    const inside = (x) => x && x.start && x.end && now >= L.toMinutes(x.start) && now < L.toMinutes(x.end);
+    const mine = (p) => {
+      const sub = subs.find((a) => a.period === p), raw = (t.schedule || {})[L.slotKey(day, p)];
+      return sub ? { sub: true, cls: sub.classLabel } : raw ? { cls: L.classLabel(L.parseCell(raw, st.cellFormat)) } : null;
+    };
+    const left = (x) => `باقي ${minutesAr(L.toMinutes(x.end) - now)}`;
+    const m = cur ? mine(cur) : null, brk = cur ? null : inside(st.recess) ? ['الفسحة', st.recess] : inside(st.assembly) ? ['الطابور', st.assembly] : null;
+    const starts = ps.filter((p) => p && p.start).map((p) => L.toMinutes(p.start)), ends = ps.filter((p) => p && p.end).map((p) => L.toMinutes(p.end));
+    let title, sub, end = null;
+    if (cur) { title = `الحصة ${L.periodName(cur)}`; sub = m ? `${m.sub ? 'احتياط، ' : ''}الصف: ${m.cls}` : 'ليس لديك حصة الآن'; end = ps[cur - 1]; }
+    else if (brk) { title = brk[0]; end = brk[1]; }
+    else title = now < Math.min(...starts) ? 'لم تبدأ الحصص بعد' : now >= Math.max(...ends) ? 'انتهت حصص اليوم' : 'بين الحصص';
+    let next = null;
+    for (let p = 1; p <= ps.length && !next; p++) if (ps[p - 1] && ps[p - 1].start && L.toMinutes(ps[p - 1].start) > now && mine(p)) next = { p, ...mine(p) };
+    return h('div', { class: `now-box ${m ? 'live' : ''}`, id: 'now-box' },
+      h('div', { class: 'now-main' },
+        h('div', null, h('div', { class: 'k' }, 'الآن'), h('b', null, title), sub ? h('div', { class: 'c' }, sub) : null),
+        end ? h('div', { class: 'left' }, h('b', null, left(end)), h('span', { class: 'num' }, `حتى ${L.formatTimeAr(end.end)}`)) : null),
+      next ? h('div', { class: 'next' }, `حصتك التالية: ${L.periodName(next.p)}${next.sub ? ' (احتياط)' : ''}، الصف: ${next.cls}، ${L.formatTimeAr(ps[next.p - 1].start)}`)
+        : now < Math.max(...ends) ? h('div', { class: 'next' }, 'لا حصص لك بعد ذلك اليوم.') : null);
+  }
+  function minutesAr(n) { return n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`; }
+
   function drawHero() {
     const t = me();
     const day = L.schoolDayIndex(today);
-    const nowHM = new Date(Date.now() + 4 * 3600 * 1000).toISOString().slice(11, 16);
+    const cur = currentPeriod();
     const ps = store.settings.periods || [];
     const todaySubs = assignments.filter((a) => a.date === today && a.status === 'active' && a.ack !== 'declined');
     const slots = [];
@@ -55,8 +90,8 @@ export async function render(root, r, fbMod) {
       const raw = day >= 0 && t.schedule ? t.schedule[L.slotKey(day, p)] : null;
       const sub = todaySubs.find((a) => a.period === p);
       const pt = ps[p - 1];
-      const now = pt && pt.start && pt.end && nowHM >= pt.start && nowHM < pt.end;
-      slots.push(h('div', { class: `slot ${sub ? 'sub' : raw ? 'lesson' : ''} ${now ? 'now' : ''}`, title: sub ? `احتياط: ${sub.classLabel || ''}` : '' },
+      const now = p === cur;
+      slots.push(h('div', { class: `slot ${sub ? 'sub' : raw ? 'lesson' : ''} ${now ? 'now' : ''}`, title: sub ? `احتياط: ${sub.classLabel || ''}` : '', ...(now ? { 'aria-current': 'time' } : {}) },
         h('span', { class: 'p' }, `ح${p}`),
         h('span', { class: 'v num' }, sub ? (sub.cellRaw || '★') : raw || '—'),
         h('span', { class: 't num' }, pt && pt.start ? L.formatTimeAr(pt.start).replace(/ [صم]$/, '') : '')));
@@ -64,10 +99,12 @@ export async function render(root, r, fbMod) {
     clear(hero,
       h('h1', null, `مرحبًا، أستاذ ${firstName(t.name)}`),
       h('div', { class: 'date' }, `${dayLabel(today)}، ${L.formatDateAr(today)}`),
+      nowBox(day, cur, todaySubs),
       day >= 0 ? dayRail(slots, store.settings) : h('p', { style: { marginTop: '14px', color: '#B9D6D1' } }, 'اليوم عطلة نهاية الأسبوع.'),
       day >= 0 ? h('div', { class: 'legend' },
         h('span', null, h('i', { style: { background: 'rgba(255,255,255,.3)' } }), 'حصصي'),
-        h('span', null, h('i', { style: { background: 'var(--amber)' } }), 'احتياط')) : null);
+        h('span', null, h('i', { style: { background: 'var(--amber)' } }), 'احتياط'),
+        cur ? h('span', null, h('i', { style: { background: 'var(--gold)' } }), 'الحصة الآن') : null) : null);
   }
   function firstName(n) { return String(n || '').split(' ')[0] || ''; }
 
@@ -157,7 +194,7 @@ export async function render(root, r, fbMod) {
       const diff = (new Date(a.date + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 864e5;
       if (diff >= -di && diff <= 6 - di) subsThisWeek.set(L.slotKey(a.day, a.period), a);
     });
-    const load = L.weeklyLoad(t);
+    const load = L.weeklyLoad(t), day = L.schoolDayIndex(today), cur = currentPeriod();
     clear(ttBox,
       h('div', { class: 'table-wrap', style: { border: 0 } }, h('table', { class: 'tt' },
         h('thead', null, h('tr', null, h('th'), Array.from({ length: L.PERIODS }, (_, i) => periodHead(i + 1, store.settings)))),
@@ -166,10 +203,11 @@ export async function render(root, r, fbMod) {
             const k = L.slotKey(d, i + 1);
             const raw = (t.schedule || {})[k];
             const sub = subsThisWeek.get(k);
-            if (sub) return h('td', { class: 'sub', title: `احتياط: ${sub.classLabel}` }, 'احتياط');
-            return h('td', { class: raw ? 'on' : '', title: raw ? L.classLabel(L.parseCell(raw, store.settings.cellFormat)) : 'فراغ' }, raw || '');
+            const now = d === day && i + 1 === cur, live = now ? { 'aria-current': 'time' } : {};
+            if (sub) return h('td', { class: `sub ${now ? 'now' : ''}`, ...live, title: `احتياط: ${sub.classLabel}` }, 'احتياط');
+            return h('td', { class: `${raw ? 'on' : ''} ${now ? 'now' : ''}`, ...live, title: raw ? L.classLabel(L.parseCell(raw, store.settings.cellFormat)) : 'فراغ' }, raw || '');
           })))))),
-      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات البرتقالية حصص احتياط هذا الأسبوع.`));
+      h('p', { class: 'small muted', style: { marginTop: '10px' } }, `${periodsAr(load)} أسبوعيًا. الخانات البرتقالية حصص احتياط هذا الأسبوع${cur ? '، والذهبية هي الحصة الآن' : ''}.`));
   }
 
   function openNotifications() {
@@ -201,8 +239,13 @@ export async function render(root, r, fbMod) {
     bellDot.hidden = !notes.some((n) => !n.read);
   }, () => {}));
   onCleanup(store.on(drawAll));
-  const tick = setInterval(drawAll, 60000);
-  onCleanup(() => clearInterval(tick));
+  // التحديث مع بداية كل دقيقة، وعند الرجوع إلى التطبيق، حتى تتغير الحصة الجارية في وقتها
+  let tick;
+  const next = () => { tick = setTimeout(() => { drawAll(); next(); }, 60000 - Date.now() % 60000 + 50); };
+  const wake = () => { if (!document.hidden) { clearTimeout(tick); drawAll(); next(); } };
+  next();
+  document.addEventListener('visibilitychange', wake);
+  onCleanup(() => { clearTimeout(tick); document.removeEventListener('visibilitychange', wake); });
   drawAll();
   pushNotice(pushBox, fb, store);
 }
