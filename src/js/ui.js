@@ -96,8 +96,10 @@ export function modal({ title, body, okText = 'حفظ', cancelText = 'إلغاء
     const err = h('div', { class: 'form-error', hidden: true, role: 'alert' });
     const ok = h('button', { class: `btn ${danger ? 'danger' : ''}`, type: 'submit' }, okText);
     const cancel = h('button', { class: 'btn ghost', type: 'button' }, cancelText);
+    const head = h('h2', { tabindex: '-1' }, title);
+    head.setAttribute('autofocus', '');
     const form = h('form', { method: 'dialog' },
-      h('div', { class: 'm-head' }, h('h2', null, title)),
+      h('div', { class: 'm-head' }, head),
       h('div', { class: 'm-body' }, err, body),
       h('div', { class: 'm-foot' }, onOk !== false ? ok : null, cancel));
     const dlg = h('dialog', { class: 'modal', style: wide ? { width: 'min(880px, calc(100vw - 24px))' } : null }, form);
@@ -121,7 +123,8 @@ export function modal({ title, body, okText = 'حفظ', cancelText = 'إلغاء
     });
     dlg.showModal();
     const first = form.querySelector('input:not([type=hidden]), select, textarea');
-    if (first) first.focus();
+    // خانات التاريخ والوقت والقوائم تفتح منتقيها في الآيفون بمجرد التركيز، فلا تُفتح إلا بضغطة المستخدم
+    if (first && !first.matches('select, [type=date], [type=time]')) first.focus(); else head.focus();
   });
 }
 

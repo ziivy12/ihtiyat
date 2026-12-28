@@ -87,7 +87,7 @@ test('قائمة «المزيد» تفتح وتُغلق أكثر من مرة', a
 });
 test('طلب غياب من المعلم يصل فورًا، والموافقة تسجّل الغياب، والرفض يصل بسببه', async () => {
   await goto(admin, '#/admin'); let n = 12; while (new Date(iso(n) + 'T00:00:00Z').getUTCDay() > 4) n++; let m = n + 1; while (new Date(iso(m) + 'T00:00:00Z').getUTCDay() > 4) m++;
-  const ask = async (d) => { await sub.getByRole('button', { name: 'طلب غياب' }).click(); await box(sub).getByLabel('من تاريخ').fill(iso(d)); await box(sub).getByLabel('إلى تاريخ').fill(iso(d)); await box(sub).getByRole('button', { name: 'إرسال الطلب' }).click(); await free(sub); };
+  const ask = async (d) => { await sub.getByRole('button', { name: 'طلب غياب' }).click(); await box(sub).waitFor(); assert.equal(await sub.evaluate(() => document.activeElement.tagName), 'H2', 'منتقي التاريخ لا يُفتح وحده'); await box(sub).getByLabel('من تاريخ').fill(iso(d)); await box(sub).getByLabel('إلى تاريخ').fill(iso(d)); await box(sub).getByRole('button', { name: 'إرسال الطلب' }).click(); await free(sub); };
   await ask(n); await admin.getByText('طلب غياب واحد بانتظار قرارك.').waitFor(); await admin.getByRole('link', { name: 'افتح الطلبات' }).click(); await admin.getByRole('button', { name: 'موافقة', exact: true }).click(); await toast(admin, 'تمت الموافقة');
   assert.match(admin.url(), new RegExp('date=' + iso(n))); await sub.locator('.request .status.acknowledged').waitFor(); assert.equal((await q('select id from absences where date = $1', [iso(n)])).length, 1);
   await ask(m); await admin.getByRole('button', { name: 'عدم الموافقة' }).click(); await box(admin).getByLabel('السبب').fill('يوم اختبارات'); await box(admin).getByRole('button', { name: 'عدم الموافقة' }).click(); await sub.getByText('ملاحظة المسؤول: يوم اختبارات').waitFor();
